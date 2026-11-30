@@ -21,6 +21,7 @@ backbone was pretrained on full-band audio and a passband leaves most of its mel
 -100 dB floor -- so adding one here would be doubly wrong.
 """
 
+
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +34,7 @@ from analyze.hr import fiber_beats, sot_beats
 from analyze.hr.detect_v2 import v2_beat_detector
 from analyze.hr.detect_v7 import v7_beat_detector
 from analyze.pipeline import Pipeline
+from analyze.report_hr import report_hr
 from analyze.plot_hr import plot_hr, plot_hr_corrected
 from analyze.sot import load_sot
 from common.device import pick_device
@@ -120,9 +122,7 @@ def run_palnet_pipeline(patient, window, datadir, fibers=["1B", "2A", "2B"]):
         windowed(window[0], window[1]),
         use_palnet(out_path, fibers),
         fiber_beats(v7_beat_detector, out_path),
-        plot_hr(sot, out_path),
-        plot_hr_corrected(sot, f"{Path(datadir) / NST_DRIFT_LOG_FILE}", out_path),
-        evaluate_v3(sot, out_path, hr_smooth=20)
+        report_hr(sot, Path(datadir) / NST_DRIFT_LOG_FILE, out_path)
     ], f"{PROJECT_DIR}/.out/{patient}/palnet/cache/", play_sound=False)
 
     return pipe.process(datadir)

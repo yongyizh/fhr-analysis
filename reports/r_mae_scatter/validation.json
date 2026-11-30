@@ -1,0 +1,16 @@
+{
+  "complete_pairs": 117,
+  "recordings": 13,
+  "pipelines": 9,
+  "expected_current_batch": 117,
+  "matches_expected_current_batch": true,
+  "duplicate_entries": [],
+  "missing": [],
+  "unmatched": [],
+  "reference": "corrected",
+  "lag_optimized": false,
+  "input_sha256": {
+    ".out/correlation_table.txt": "0af0f6995d7948be37c211a5a2f50215f823781f3e6e5825583bb46331043149",
+    ".out/mae_table.txt": "5150fd6134537b703ca4e813ece89dee30d931b117bd5f07b988adc72e447de3"
+  }
+}

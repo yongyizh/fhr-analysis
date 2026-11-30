@@ -1,0 +1,154 @@
+{
+  "mae_range": [
+    2.29,
+    70.34
+  ],
+  "r_range": [
+    -0.25,
+    0.89
+  ],
+  "largest_errors": [
+    {
+      "pipeline": "Envelope-non-aware demodulated (control 1B, 200-230 Hz)",
+      "recording": "PT19_1",
+      "pearson_r": 0.24,
+      "mae_bpm": 70.34,
+      "group": "Fixed DSP",
+      "family": "Non-aware demodulation",
+      "marker": "v",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 1200.0,
+      "specialized_pair": "2C, 220-240 Hz"
+    },
+    {
+      "pipeline": "Bandpass (control 1B, 200-230 Hz)",
+      "recording": "PT19_1",
+      "pearson_r": 0.19,
+      "mae_bpm": 62.89,
+      "group": "Fixed DSP",
+      "family": "Bandpass",
+      "marker": "o",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 1200.0,
+      "specialized_pair": "2C, 220-240 Hz"
+    },
+    {
+      "pipeline": "Envelope-non-aware demodulated (control 1B, 200-230 Hz)",
+      "recording": "PT18_2",
+      "pearson_r": -0.22,
+      "mae_bpm": 62.36,
+      "group": "Fixed DSP",
+      "family": "Non-aware demodulation",
+      "marker": "v",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 1200.0,
+      "specialized_pair": "2D, 195-215 Hz"
+    },
+    {
+      "pipeline": "Envelope-aware demodulated (control 1B, 200-230 Hz)",
+      "recording": "PT18_2",
+      "pearson_r": -0.23,
+      "mae_bpm": 60.81,
+      "group": "Fixed DSP",
+      "family": "Envelope-aware demodulation",
+      "marker": "^",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 1200.0,
+      "specialized_pair": "2D, 195-215 Hz"
+    },
+    {
+      "pipeline": "Bandpass (control 1B, 200-230 Hz)",
+      "recording": "PT18_2",
+      "pearson_r": -0.25,
+      "mae_bpm": 60.27,
+      "group": "Fixed DSP",
+      "family": "Bandpass",
+      "marker": "o",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 1200.0,
+      "specialized_pair": "2D, 195-215 Hz"
+    },
+    {
+      "pipeline": "Envelope-aware demodulated (control 1B, 200-230 Hz)",
+      "recording": "PT19_1",
+      "pearson_r": 0.14,
+      "mae_bpm": 58.88,
+      "group": "Fixed DSP",
+      "family": "Envelope-aware demodulation",
+      "marker": "^",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 1200.0,
+      "specialized_pair": "2C, 220-240 Hz"
+    }
+  ],
+  "low_error_low_r": [
+    {
+      "pipeline": "Envelope-non-aware demodulated (control 1B, 200-230 Hz)",
+      "recording": "PT21",
+      "pearson_r": 0.23,
+      "mae_bpm": 5.1,
+      "group": "Fixed DSP",
+      "family": "Non-aware demodulation",
+      "marker": "v",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 840.0,
+      "specialized_pair": "2C, 195-225 Hz"
+    },
+    {
+      "pipeline": "funet-v74",
+      "recording": "PT21",
+      "pearson_r": 0.24,
+      "mae_bpm": 4.62,
+      "group": "ML",
+      "family": "FUNet v74",
+      "marker": "s",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 840.0,
+      "specialized_pair": "2C, 195-225 Hz"
+    },
+    {
+      "pipeline": "tslnet-v9",
+      "recording": "PT13_2",
+      "pearson_r": 0.14,
+      "mae_bpm": 5.2,
+      "group": "ML",
+      "family": "TSLNet v9",
+      "marker": "P",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 758.0,
+      "specialized_pair": "2D, 195-235 Hz"
+    },
+    {
+      "pipeline": "tslnet-v9",
+      "recording": "PT21",
+      "pearson_r": 0.29,
+      "mae_bpm": 4.41,
+      "group": "ML",
+      "family": "TSLNet v9",
+      "marker": "P",
+      "reference": "corrected",
+      "lag_optimized": false,
+      "window_start_s": 0.0,
+      "window_end_s": 840.0,
+      "specialized_pair": "2C, 195-225 Hz"
+    }
+  ]
+}

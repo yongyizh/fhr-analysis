@@ -11,14 +11,20 @@ from analyze.util import normalize_path
 
 
 class Pipeline:
+    """Run stages in memory by default; opt into disk caching explicitly.
+
+    Intermediate audio arrays can be hundreds of MB per stage. Reports written
+    by stages are unaffected by cache_enabled.
+    """
     FORCE = True
 
-    def __init__(self, pipeline, out=".out/", play_sound=True, min_cache_seconds=2.0):
+    def __init__(self, pipeline, out=".out/", play_sound=True, min_cache_seconds=2.0, cache_enabled=False):
+        self.cache_enabled = cache_enabled
         self.pipeline = pipeline
         self.out = normalize_path(out)
         self.min_cache_seconds = min_cache_seconds
         Path(self.out).mkdir(parents=True, exist_ok=True)
-        self.stale = self._analyze_pipeline(pipeline, self.out)
+        self.stale = self._analyze_pipeline(pipeline, self.out) if cache_enabled else set()
         self.play_sound = play_sound
 
     @staticmethod
@@ -99,18 +105,20 @@ class Pipeline:
         return stale
 
     def process(self, data):
-        data_signature_path = Path(self.out + "input.sha512")
-        data_signature = hashlib.sha512(pickle.dumps(data)).hexdigest()
-        force = Pipeline.FORCE or not (data_signature_path.exists() and data_signature_path.read_text() == data_signature)
-        data_signature_path.write_text(data_signature, encoding="utf-8")
+        force = True
+        old_pipe = []
+        if self.cache_enabled:
+            data_signature_path = Path(self.out + "input.sha512")
+            data_signature = hashlib.sha512(pickle.dumps(data)).hexdigest()
+            force = Pipeline.FORCE or not (data_signature_path.exists() and data_signature_path.read_text() == data_signature)
+            data_signature_path.write_text(data_signature, encoding="utf-8")
 
-        pipeline_path = Path(self.out + "pipe.json")
-        if pipeline_path.exists():
-            with open(pipeline_path, "r") as f:
-                old_pipe = json.load(f)
-        else:
-            old_pipe = []
-
+            pipeline_path = Path(self.out + "pipe.json")
+            if pipeline_path.exists():
+                with open(pipeline_path, "r") as f:
+                    old_pipe = json.load(f)
+            else:
+                old_pipe = []
 
         start_t = time.perf_counter()
 
@@ -131,7 +139,7 @@ class Pipeline:
                     raise e
 
                 stage_elapsed = time.perf_counter() - stage_start_t
-                if stage_elapsed >= self.min_cache_seconds:
+                if self.cache_enabled and stage_elapsed >= self.min_cache_seconds:
                     with open(serial_path, "wb") as file:
                         pickle.dump(data, file)
                 force = True  # stage ran; downstream must recompute regardless of their pkls
@@ -142,8 +150,9 @@ class Pipeline:
                 with open(serial_path, "rb") as file:
                     data = pickle.load(file)
 
-        with open(pipeline_path, "w") as f:
-            json.dump([e.__name__ for e in self.pipeline], f, indent=3)
+        if self.cache_enabled:
+            with open(pipeline_path, "w") as f:
+                json.dump([e.__name__ for e in self.pipeline], f, indent=3)
 
         print()
         total_elapsed = time.perf_counter() - start_t

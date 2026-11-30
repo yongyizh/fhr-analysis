@@ -1,3 +1,5 @@
+For the current nine-pipeline workflow, beat detection, computations, and three output tables, see [PIPELINE_GUIDE.md](PIPELINE_GUIDE.md).
+
 # fhr-analysis
 
 Fetal heart rate (FHR) extraction and evaluation from Banner chest/abdomen
@@ -198,3 +200,180 @@ above** (`analyze`, `beat_app`, `rtmon`, `fhr_bin`, `common`, `funet`, `ssnet`,
 `analyze/funet_pipeline.py` (not `funet.py`) and `fhr_bin/plots/` (not
 `fhr_bin/analyze/`). One dormant case is left, `src/analyze/hr/utils.py`, which
 would shadow `utils` if anything in that directory were ever run as a script.
+
+## Carrier demodulation alongside FUNet
+
+`src/analyze/main.py` now calls `run_demodulation_pipeline` before the existing
+FUNet call when `RUN_DEMODULATION = True`. Set `DEMOD_FIBER`, `DEMOD_BAND_HZ`,
+and `DEMOD_LOWPASS_HZ` beside `PATIENT`/`WINDOW`. Defaults are fiber `1B`,
+200–230 Hz acoustic bandpass, and 25 Hz baseband low-pass. The branch's existing
+model selections and commented model calls are retained.
+
+After `poetry install` registers the new console entry point:
+
+```bash
+poetry run main
+# Or just the DSP experiment, with terminal arguments:
+poetry run demodulation --patient PT18_3 --start 0 --end 1200 \
+  --fiber 1B --band-low 200 --band-high 230 --lowpass 25
+# Equivalent without the console entry point:
+poetry run python -m analyze.demodulation_runner --patient PT18_3 --end 1200
+```
+
+`--data-dir` overrides the recording directory; `--out` selects a separate
+experiment output directory. Both `1B` and `belly_1B` are accepted. Use separate
+output directories when comparing parameter choices; repeated runs overwrite
+reports. No checkpoint is needed for the DSP path, but the normal project
+imports/dependencies and NeoSSNet submodule must be available.
+
+The runner reuses this branch's `analyze.demodulate` two-pass carrier estimation,
+Butterworth bandpass and I/Q low-pass, plus its envelope-aware v7 detector.
+Three branches run on the same window: `bandpass_control` (v7 on acoustics),
+`envelope_aware` (v7 on amplitude without Shannon extraction), and `non_aware`
+(ordinary v7 on amplitude). Output is `.out/<patient>/demodulation/`, with
+`run.json` parameters/carrier estimates, `demodulation_activity.png`, and one
+report directory per branch. The activity image downsamples only for display;
+detection and HR statistics use the full signal/beat arrays.
+
+### Shared scoring contract
+
+The standard FUNet, TSLNet, PALNet and NeoSSNet runners and the new DSP branches
+call `analyze.report_hr.report_hr`. Existing optional no-SOT/belly-machine and
+classical runners retain their previous behavior.
+
+- `hr_comparison.png` and `evaluation_v3.png`: original reference times.
+- `hr_comparison_corrected.png` and `corrected/evaluation_v3.png`: the same
+  dropout-corrected reference times, using `nst_dropouts.csv` if available.
+- `hr_metrics.json`: fetal zero-lag Pearson R/MAE and lag-searched evaluation
+  scores, raw and corrected, with the scoring settings and log-presence flag.
+
+The plot statistic uses the existing 4 Hz grid and 20-beat HR smoothing.
+Evaluator v3 uses its existing 50 Hz grid, 5-beat correlation smoothing and
+±5-second lag search; its display smoothing is 20 beats. These remain distinct
+metrics. Missing dropout logs leave the corrected reference unchanged. Reference
+microphone detection is standard v7, with the same pre-detection windowing as
+the standard ML runners. Out-of-window reference support is not added here.
+
+This ports the demodulation signal path and its three controls, not the old
+Plotly HTML exporter, optional HR outlier masking, or reference-driven band
+optimization. The shared reports deliberately apply the same HR processing to
+DSP and ML. Changing band/fiber settings is explicit through main.py or the CLI.
+For a fair comparison use the same patient/window, source recordings and dropout
+log, and compare raw with raw or corrected with corrected. Model-specific beat
+detectors remain part of each method.
+
+Tests: `poetry run pytest tests/test_demodulation_runner.py -q`. They cover a
+known modulated carrier, invalid selection/bands, corrected-reference scoring
+without mutating the original beats, and all three branches on a synthetic
+on-disk recording.
+
+### Single-patient and batch comparison
+
+Edit `src/analyze/main.py`, then run `poetry run main` from this checkout:
+
+```python
+batch_all_patients = True  # False runs only PATIENT
+list_of_patients = ["PT17", "PT18_2"]
+FUNET_MODEL = "funet-v29"  # Or "funet-v74", exactly one version per run
+PATIENT_DEMOD = {
+    "PT17": ("1B", (210.0, 230.0)),
+    "PT18_2": ("2D", (195.0, 215.0)),
+}
+TABLE_REFERENCE = "raw"  # Or "corrected"
+```
+
+The full dictionary in main contains the nine supplied patient-specific pairs.
+Add an entry for every other patient you select (including PT12_2). An unspecified
+pair fails only the specialized DSP run; the fixed control and ML methods still
+run. It is never silently replaced with the control settings.
+
+`WINDOW` is the fallback for patients without a window override. Batch paths are `DATA_ROOT / patient`; single
+patient mode uses `DATA_DIR`. IDs must be quoted directory names. Both modes run
+one selected FUNet version, NeoSSNet v12, TSLNet v9, and two DSP configurations.
+`RUN_FUNET`, `RUN_NEOSSNET`, `RUN_TSLNET`, and `RUN_DEMODULATION` toggle these groups.
+TSLNet also requires its configured TimesFM backbone (download/cache), as in the
+original runner.
+
+The fixed control always uses 1B, 200–230 Hz; the specialized configuration uses
+that patient's dictionary entry. Both run bandpass, envelope-aware and non-aware
+detection. `DEMOD_LOWPASS_HZ` applies to both demodulation configurations.
+
+The final CLI table has patient columns with specialized fiber/band headers and
+nine method rows: the six DSP results, FUNet, NeoSSNet and TSLNet. It uses the
+shared HR plot's Pearson R (`scores.raw.pearson_r` by default), not the
+lag-optimized `best_corr`. Set `TABLE_REFERENCE = "corrected"` to consistently
+use dropout-corrected reference results instead. No values are copied from a
+previous run or the example table. Undefined correlations, missing configurations
+and failed runs appear as `N/A`.
+
+Outputs are separated under `.out/<patient>/`: `funet-v29/` (or `funet-v74/`),
+`neossnet/`, `tslnet/`, and `demodulation/{control_1B_200_230,custom}/`. Each DSP
+folder contains `bandpass_control/`, `envelope_aware/`, and `non_aware/`.
+Re-running a patient replaces reports in those folders. `run.json` records each
+DSP configuration. `.out/batch_summary.json` records run status and errors;
+`.out/correlation_table.txt` saves the final CLI table. Both summarize the latest
+invocation. Failures do not stop remaining methods/patients, but the command exits
+with status 1 if any run failed.
+
+In this sparse checkout the requested FUNet checkpoints, NeoSSNet v12 inference
+files, and TSLNet v9 head/config have been extracted. If reapplying sparse checkout
+removes them, restore them with:
+
+```sh
+git restore --source=HEAD --worktree --ignore-skip-worktree-bits -- lib/funet/models/funet-v29 lib/funet/models/funet-v74 lib/tune-ssnet/models/tuned-model-v12/model.yaml lib/tune-ssnet/models/tuned-model-v12/model_best.pt lib/tslnet/models/tslnet-v9/config.yaml lib/tslnet/models/tslnet-v9/model_best.pt
+```
+
+### Intermediate cache storage
+
+`Pipeline` now runs in memory by default (`cache_enabled=False`), avoiding large
+intermediate audio pickle files. It does not read or write cache metadata in this
+mode, so interrupted cache files cannot block a rerun. Stage-generated plots and
+metrics are still saved normally. Developers can explicitly opt into disk caching
+with `Pipeline(..., cache_enabled=True)` when sufficient disk space is available.
+
+### Patient-specific windows
+
+Add an optional third item to each `PATIENT_DEMOD` entry:
+
+```python
+PATIENT_DEMOD = {
+    "PT17": ("1B", (210.0, 230.0), (0, 1200)),
+    "PT18_2": ("2D", (195.0, 215.0), (30, 900)),
+    "PT18_3": ("2B", (180.0, 190.0)),  # Uses global WINDOW
+}
+```
+
+These example windows are illustrative; enter the desired interval for each
+recording. In both batch and single-patient mode, the resolved window applies to
+all enabled ML and DSP methods, including the fixed control. It is shown in the
+table headers and recorded in `run_settings.json` and `batch_summary.json`.
+Invalid intervals are rejected before starting any patient. Existing two-item
+entries remain supported. Output folders remain the same, so rerunning a patient
+with a new window replaces its earlier reports.
+
+### MAE comparison table
+
+Each invocation now prints both the Pearson R table and an MAE table (bpm), with
+the same pipeline rows, patient columns, and resolved windows. The MAE values
+come directly from the shared plots’ `hr_metrics.json`, using `TABLE_REFERENCE`
+for both tables. The additional table is saved to `.out/mae_table.txt`. Failed
+or undefined results remain `N/A`; earlier runs are not silently reused.
+
+### Specialized-bandpass patient statistics
+
+`list_of_patients = list(PATIENT_DEMOD)` includes every active dictionary entry
+in batch mode; commented entries are excluded. Single-patient mode still uses PATIENT.
+
+The third CLI table, saved to `.out/patient_statistics.txt`, has statistics as
+rows and patients as columns. It uses only the current run's specialized bandpass
+output, selected according to `TABLE_REFERENCE`. Rows include the configured
+fiber/band, sensor-overlap duration, detector beat counts before HR gating,
+fiber/NST HR means and medians, mean signed HR difference, sample SD of paired HR
+differences, and the existing plot MAE. HR levels are summarized over each side's
+own plotted HR samples; differences use the plots' common 4 Hz grid. These are
+HR statistics in bpm, not acoustic amplitude statistics. Duration is actual
+sensor overlap and must not be interpreted as valid-HR coverage.
+
+The table requires a new run to generate the additional fields. If demodulation
+is disabled or the specialized run fails, its measurements show N/A; configured
+fiber/band remain visible. Reports do not search for or certify an optimal pair.

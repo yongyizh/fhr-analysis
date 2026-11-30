@@ -1,4 +1,8 @@
+import json
+import traceback
 from pathlib import Path
+
+from analyze.demodulation_runner import run_demodulation_pipeline
 
 from analyze.anc import fetal_anc
 from analyze.data import FiberData, load_data, windowed, use_fiber, load_no_chest_data
@@ -31,10 +35,10 @@ from analyze.constants import PROJECT_DIR, FETAL_ACOUSTIC_BAND_HZ, BROADBAND_FIL
 # PATIENT = "PT12_2"
 # PATIENT = "Patient 7"
 # PATIENT = "patient8-session1"
-PATIENT = "PT14_3"
+PATIENT = "PT12_2"
 # PATIENT = "band_durgan_1"
 # WINDOW = 0, 340
-WINDOW = 0, 4*60
+WINDOW = 0, 660
 # WINDOW = 0, 30
 # WINDOW = 10, 1810
 # WINDOW = 220, 340
@@ -43,7 +47,42 @@ WINDOW = 0, 4*60
 # WINDOW = 125, 170
 # WINDOW = 0, 40
 # WINDOW = 0, 20
-DATA_DIR = f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/{PATIENT}"
+DATA_ROOT = Path(PROJECT_DIR) / "Banner_data/Banner_test_20251220"
+DATA_DIR = str(DATA_ROOT / PATIENT)
+
+# False runs PATIENT; True runs each patient below with its configured window.
+batch_all_patients = True
+FUNET_MODEL = "funet-v74"  # Choose "funet-v29" or "funet-v74"; run one version.
+FUNET_FIBERS = ["1B", "2A", "2B"]
+RUN_FUNET = True
+RUN_NEOSSNET = True
+RUN_TSLNET = True
+TABLE_REFERENCE = "corrected"  # "raw" or "corrected"; plot Pearson R, without lag search.
+
+# Carrier demodulation uses the same patient/window and HR reports as FUNet.
+RUN_DEMODULATION = True
+# Entries: (fiber, band_hz) or (fiber, band_hz, (start_seconds, end_seconds)).
+# Omit the third item to use WINDOW. Overrides apply in both run modes.
+PATIENT_DEMOD = {
+    'Patient 6': ('2C', (195.0, 225.0), (0, 1416)),
+    'Patient 7': ('2A', (195.0, 225.0), (0, 1449)),
+    'patient8-session1': ('1B', (190.0, 220.0), (0, 1800)),
+    'PT12_2': ('1B', (200.0, 225.0), (0, 660)),
+    'PT13_2': ('2D', (195.0, 235.0), (0, 758)),
+    'PT14_repeat_2': ('2C', (275.0, 290.0), (0, 338)),
+    'PT17': ('1B', (210.0, 230.0), (0, 1200)),
+    'PT18_2': ('2D', (195.0, 215.0), (0, 1200)),
+    #'PT18_3': ('2B', (180.0, 190.0), (0, 650)),
+    'PT19_1': ('2C', (220.0, 240.0), (0, 1200)),
+    'PT20': ('2B', (205.0, 230.0), (0, 550)),
+    'PT21': ('2C', (195.0, 225.0), (0, 840)),
+    #'PT22_1': ('2D', (200.0, 230.0), (0, 175)),
+    'PT22_2': ('2D', (200.0, 230.0), (0, 1200)),
+    'PT23': ('2D', (210.0, 230.0), (0, 1200)),
+}
+# All active dictionary entries; commented-out patients are excluded.
+list_of_patients = list(PATIENT_DEMOD)
+DEMOD_LOWPASS_HZ = 25.0
 
 
 def ica():
@@ -231,109 +270,114 @@ def run_raw_bandpass_no_sot():
 # - no energy snapping
 # - mark both s1 / s2 on impulses
 
+def patient_window(patient):
+    """Resolve an optional per-patient window before starting expensive runs."""
+    import math
+    entry = PATIENT_DEMOD.get(patient, ())
+    if entry and len(entry) not in (2, 3):
+        raise ValueError(f"{patient}: expected (fiber, band) or (fiber, band, window)")
+    window = entry[2] if len(entry) == 3 else WINDOW
+    try:
+        start, end = window
+        valid = math.isfinite(start) and math.isfinite(end) and 0 <= start < end
+    except (TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError(f"{patient}: window must be finite seconds with 0 <= start < end")
+    return (start, end)
+
+
 def main():
-    """Whichever runs are currently uncommented below. Exposed as the `main`
-    console script so `poetry run main` does the same thing as running this file."""
-    # for fibers in (["1B", "2A"],["2A", "2B"],["2B", "1B"]):
-    # run_funet_no_sot(
-    #     PATIENT, WINDOW, DATA_DIR,
-    # )
-    run_funet_pipeline(
-        PATIENT,
-        WINDOW,
-        DATA_DIR,
-    )
-    # run_palnet_pipeline(
-    #     PATIENT,
-    #     WINDOW,
-    #     DATA_DIR,
-    # )
-    # run_tslnet_pipeline(
-    #     PATIENT,
-    #     WINDOW,
-    #     DATA_DIR,
-    # )
-    # run_neossnet_pipeline(
-    #     PATIENT,
-    #     WINDOW,
-    #     DATA_DIR,
-    # )
-    # run_raw_bandpass()
-    # run_funet_pipeline(
-    #     PATIENT,
-    #     WINDOW,
-    #     DATA_DIR,
-    # )
-
-    # w = (30, 90)
-    # pat = "5ch_belly_machine_1"
-    # run_funet_belly_machine(
-    #     "%s" % pat,
-    #     w,
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/%s" % pat
-    # )
-    # pat = "5ch_belly_machine_1"
-    # run_funet_belly_machine(
-    #     "%s" % pat,
-    #     w,
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/%s" % pat
-    # )
-
-    # run_neossnet_belly_machine(
-    #     f"%s" % pat,
-    #     w,
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/%s" % pat
-    # )
-
-    # run_neossnet_belly_machine(
-    #     f"5ch_belly_machine_2",
-    #     w,
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/5ch_belly_machine_2"
-    # )
-    # run_funet_belly_machine(
-    #     "belly_machine_2_3",
-    #     (30, 60),
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/belly_machine_2_3"
-    # )
-    # run_neossnet_on_nst(
-    #     f"belly_machine (CONTROL)",
-    #     (30, 90),
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/PT12_2"
-    # )
-    #
-    # for i in range(0, 6):
-    #     run_neossnet_belly_machine(
-    #         f"belly_machine_3_{i + 1}",
-    #         (30, 90),
-    #         f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/belly_machine_3_{i + 1}"
-    #     )
-
-    # for i in range(0, 4):
-    #     run_neossnet_belly_machine(
-    #         f"July9_{i + 1}",
-    #         (30, 90),
-    #         f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/July9_{i + 1}"
-    #     )
-
-    # run_neossnet_belly_machine(
-    #     "belly_machine_2_3",
-    #     (30, 60),
-    #     f"{PROJECT_DIR}/Banner_data/Banner_test_20251220/belly_machine_2_3"
-    # )
-
-    # run_funet_pipeline(
-    #     patient=PATIENT,
-    #     window=WINDOW,
-    #     datadir=DATA_DIR
-    # )
-
-    # run_neossnet_no_sot(
-    #     PATIENT,
-    #     WINDOW,
-    #     DATA_DIR
-    # )
-
-    # run_raw_bandpass_no_sot()
+    """Run the same comparison suite for one patient or the configured list."""
+    patients = list_of_patients if batch_all_patients else [PATIENT]
+    if not patients:
+        raise ValueError("list_of_patients must not be empty in batch mode")
+    if TABLE_REFERENCE not in ("raw", "corrected"):
+        raise ValueError("TABLE_REFERENCE must be raw or corrected")
+    from analyze.comparison_table import comparison_rows, collect_scores, print_table, print_patient_statistics
+    from analyze.constants import FETAL_MODEL, TSLNET_MODEL
+    rows = comparison_rows(FUNET_MODEL, FETAL_MODEL, TSLNET_MODEL,
+                           RUN_FUNET, RUN_NEOSSNET, RUN_TSLNET, RUN_DEMODULATION)
+    windows = {patient: patient_window(patient) for patient in patients}
+    scores = {}
+    mae_scores = {}
+    patient_statistics = {}
+    summary = []
+    summary_path = Path(PROJECT_DIR) / ".out" / "batch_summary.json"
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    # Record the settings actually loaded, rather than relying on later edits.
+    flags = {"RUN_FUNET": RUN_FUNET, "RUN_NEOSSNET": RUN_NEOSSNET,
+             "RUN_TSLNET": RUN_TSLNET, "RUN_DEMODULATION": RUN_DEMODULATION}
+    for name, value in flags.items():
+        if type(value) is not bool:
+            raise TypeError(f"{name} must be True or False without quotes; got {value!r}")
+    from datetime import datetime, timezone
+    import sys
+    settings = dict(started_at=datetime.now(timezone.utc).isoformat(),
+                    source_file=str(Path(__file__).resolve()), python=sys.executable,
+                    batch_all_patients=batch_all_patients, patients=list(patients),
+                    window=list(WINDOW), patient_windows=windows, funet_model=FUNET_MODEL,
+                    table_reference=TABLE_REFERENCE, flags=flags)
+    print("Run settings: " + json.dumps(settings, indent=2), flush=True)
+    (summary_path.parent / "run_settings.json").write_text(
+        json.dumps(settings, indent=2) + "\n")
+    for patient in patients:
+        window = windows[patient]
+        datadir = str(DATA_ROOT / patient) if batch_all_patients else DATA_DIR
+        jobs = []
+        if RUN_FUNET:
+            jobs.append((FUNET_MODEL, run_funet_pipeline, dict(
+                fibers=FUNET_FIBERS, model_name=FUNET_MODEL)))
+        if RUN_NEOSSNET:
+            jobs.append(("neossnet", run_neossnet_pipeline, {}))
+        if RUN_TSLNET:
+            jobs.append(("tslnet", run_tslnet_pipeline, {}))
+        if RUN_DEMODULATION:
+            # Each configuration produces bandpass_control, envelope_aware,
+            # and non_aware using the same plotting and evaluation functions.
+            for name, fiber, band in (
+                ("control_1B_200_230", "1B", (200.0, 230.0)),
+                ("custom", *PATIENT_DEMOD.get(patient, (None, None))[:2]),
+            ):
+                jobs.append((name, run_demodulation_pipeline, dict(
+                    fiber=fiber, bandpass_hz=band, baseband_hz=DEMOD_LOWPASS_HZ,
+                    out=Path(PROJECT_DIR) / ".out" / patient / "demodulation" / name)))
+        for name, runner, kwargs in jobs:
+            record = dict(patient=patient, method=name, window=list(window))
+            print(f"\n=== {patient}: {name} ===", flush=True)
+            try:
+                if name == "custom" and kwargs["fiber"] is None:
+                    raise ValueError(f"Add {patient!r} to PATIENT_DEMOD with its specialized fiber/band")
+                # Remove only old metric files for this job so failed/partial runs
+                # cannot appear in the table as successful previous results.
+                destinations = {label: Path(PROJECT_DIR) / ".out" / patient / relative
+                                for label, job, relative in rows if job == name}
+                for directory in destinations.values():
+                    (directory / "hr_metrics.json").unlink(missing_ok=True)
+                runner(patient, window, datadir, **kwargs)
+                scores.update(collect_scores(patient, destinations, TABLE_REFERENCE))
+                mae_scores.update(collect_scores(patient, destinations, TABLE_REFERENCE, metric="mae_bpm"))
+                if name == "custom":
+                    metrics_path = kwargs["out"] / "bandpass_control" / "hr_metrics.json"
+                    if metrics_path.is_file():
+                        patient_statistics[patient] = json.loads(metrics_path.read_text())["scores"][TABLE_REFERENCE]
+                record["status"] = "ok"
+            except Exception as error:
+                record.update(status="failed", error=f"{type(error).__name__}: {error}")
+                traceback.print_exc()
+            summary.append(record)
+            summary_path.write_text(json.dumps(summary, indent=2) + "\n")
+    table_text = print_table(patients, PATIENT_DEMOD, rows, scores, TABLE_REFERENCE, windows=windows)
+    (summary_path.parent / "correlation_table.txt").write_text(table_text + "\n")
+    mae_text = print_table(patients, PATIENT_DEMOD, rows, mae_scores, TABLE_REFERENCE,
+                           windows=windows, metric="mae_bpm")
+    (summary_path.parent / "mae_table.txt").write_text(mae_text + "\n")
+    statistics_text = print_patient_statistics(patients, PATIENT_DEMOD, patient_statistics, TABLE_REFERENCE)
+    (summary_path.parent / "patient_statistics.txt").write_text(statistics_text + "\n")
+    failed = sum(row["status"] == "failed" for row in summary)
+    print(f"Completed {len(summary)} runs; {failed} failed. Summary: {summary_path}")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == '__main__':

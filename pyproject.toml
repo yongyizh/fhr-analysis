@@ -49,6 +49,7 @@ palnet-train = "palnet.train:main"
 palnet-optimize = "palnet.optimize:main"
 # Analysis
 main = "analyze.main:main"
+demodulation = "analyze.demodulation_runner:main"
 beat-app = "beat_app.server:main"
 # Live rig: recording + real-time HR, served to a browser (src/rtmon)
 rtmon = "rtmon.server:main"
